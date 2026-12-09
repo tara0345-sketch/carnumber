@@ -603,7 +603,7 @@
 
 <script>
   // ▼▼▼ Apps Script 웹 앱 URL(/exec)을 아래 따옴표 안에 붙여넣으세요 ▼▼▼
-  const API_URL = "https://script.google.com/macros/s/AKfycbz7X-Wj8d0547-JAQPKOV7_9JKrZxLRlMQKQOJuJXeonZ-7amksigfhaciDGk_JzhdR/exec";
+  const API_URL = ""https://script.google.com/macros/s/AKfycbz7X-Wj8d0547-JAQPKOV7_9JKrZxLRlMQKQOJuJXeonZ-7amksigfhaciDGk_JzhdR/exec";";
 
   const INITIAL_AREA = new URLSearchParams(window.location.search).get('area') || '';
   let allMembers = [];
@@ -627,6 +627,26 @@
     return await res.json();
   }
 
+  // 모바일 뒤로가기(popstate) 처리
+  window.addEventListener('popstate', () => {
+    const modal = document.getElementById('editModal');
+    if (modal.classList.contains('open')) {
+      closeModal(true);
+      return;
+    }
+
+    const areaFromUrl = new URLSearchParams(window.location.search).get('area') || '';
+    if (areaFromUrl && allMembers.some(m => m.area === areaFromUrl)) {
+      selectArea(areaFromUrl, true);
+    } else {
+      selectedArea = '';
+      document.getElementById('searchInput').value = '';
+      currentFilter = 'all';
+      document.querySelectorAll('.tab').forEach(t => t.classList.toggle('active', t.dataset.filter === 'all'));
+      renderHome();
+    }
+  });
+
   window.onload = async function() {
     try {
       const res = await fetch(API_URL);
@@ -637,8 +657,10 @@
       document.getElementById('loadingView').style.display = 'none';
 
       if (INITIAL_AREA && allMembers.some(m => m.area === INITIAL_AREA)) {
-        selectArea(INITIAL_AREA);
+        history.replaceState({ view: 'area', area: INITIAL_AREA, direct: true }, '', `?area=${encodeURIComponent(INITIAL_AREA)}`);
+        selectArea(INITIAL_AREA, true);
       } else {
+        history.replaceState({ view: 'home' }, '', window.location.pathname);
         renderHome();
       }
     } catch (err) {
@@ -647,6 +669,13 @@
   };
 
   function goHome() {
+    // 홈에서 구역으로 들어온 경우엔 실제 뒤로가기 실행 (히스토리 깔끔하게 유지)
+    if (history.state && history.state.view === 'area' && !history.state.direct) {
+      history.back();
+      return;
+    }
+    // 구역 링크로 직접 들어온 경우엔 홈 상태를 새로 추가
+    history.pushState({ view: 'home' }, '', window.location.pathname);
     selectedArea = '';
     document.getElementById('searchInput').value = '';
     currentFilter = 'all';
@@ -654,27 +683,28 @@
     renderHome();
   }
 
-  function selectArea(area) {
+  function selectArea(area, skipPush = false) {
     selectedArea = area;
     document.getElementById('searchInput').value = '';
     currentFilter = 'all';
     document.querySelectorAll('.tab').forEach(t => t.classList.toggle('active', t.dataset.filter === 'all'));
+
+    if (!skipPush) {
+      history.pushState({ view: 'area', area: area }, '', `?area=${encodeURIComponent(area)}`);
+    }
     renderDetail();
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }
 
   function onSearchInput() {
     const kw = document.getElementById('searchInput').value.trim();
-    if (kw) {
-      renderDetail();
-    } else if (selectedArea) {
+    if (kw || selectedArea) {
       renderDetail();
     } else {
       renderHome();
     }
   }
 
-  // 홈: 교구별 원터치 구역 그리드 렌더링
   function renderHome() {
     document.getElementById('brandWrap').style.display = 'flex';
     document.getElementById('backBtn').style.display = 'none';
@@ -722,7 +752,6 @@
     renderDetail();
   }
 
-  // 구역 상세 / 검색 결과 렌더링
   function renderDetail() {
     const kw = document.getElementById('searchInput').value.trim();
     document.getElementById('brandWrap').style.display = 'none';
@@ -762,7 +791,6 @@
       return;
     }
 
-    // 그룹 분류: 1) 구역 임원(구역장, 부구역장, 조장, 총무) -> 2) 봉사회 -> 3) 어머니회 -> 4) 은빛장년회 -> 5) 청년회
     const officers = filtered
       .filter(m => ROLE_ORDER[m.role])
       .sort((a, b) => ROLE_ORDER[a.role] - ROLE_ORDER[b.role] || a.name.localeCompare(b.name, 'ko'));
@@ -770,9 +798,7 @@
     const others = filtered.filter(m => !ROLE_ORDER[m.role]);
     const sections = [];
 
-    if (officers.length > 0) {
-      sections.push({ title: '구역 임원', isOfficer: true, list: officers });
-    }
+    if (officers.length > 0) sections.push({ title: '구역 임원', isOfficer: true, list: officers });
     DEPT_ORDER.forEach(dept => {
       const deptList = others.filter(m => m.dept === dept).sort((a, b) => a.name.localeCompare(b.name, 'ko'));
       if (deptList.length > 0) sections.push({ title: dept, isOfficer: false, list: deptList });
@@ -854,6 +880,8 @@
       document.getElementById('editStep').style.display = 'none';
     }
     document.getElementById('editModal').classList.add('open');
+    // 모달 열릴 때도 히스토리 추가 -> 모바일 뒤로가기로 모달만 닫힘
+    history.pushState({ view: 'modal', area: selectedArea }, '', window.location.search);
   }
 
   async function verifyBirth() {
@@ -912,8 +940,13 @@
     }
   }
 
-  function closeModal() {
-    document.getElementById('editModal').classList.remove('open');
+  function closeModal(fromPopState = false) {
+    const modal = document.getElementById('editModal');
+    if (!modal.classList.contains('open')) return;
+    modal.classList.remove('open');
+    if (!fromPopState && history.state && history.state.view === 'modal') {
+      history.back();
+    }
   }
 
   function formatPhone(el) {
