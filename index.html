@@ -602,8 +602,7 @@
 <div id="toast" class="toast"></div>
 
 <script>
-  // ▼▼▼ Apps Script 웹 앱 URL(/exec)을 아래 따옴표 안에 붙여넣으세요 ▼▼▼
-  const API_URL = ""https://script.google.com/macros/s/AKfycbz7X-Wj8d0547-JAQPKOV7_9JKrZxLRlMQKQOJuJXeonZ-7amksigfhaciDGk_JzhdR/exec";";
+  const API_URL = "https://script.google.com/macros/s/AKfycbz7X-Wj8d0547-JAQPKOV7_9JKrZxLRlMQKQOJuJXeonZ-7amksigfhaciDGk_JzhdR/exec";
 
   const INITIAL_AREA = new URLSearchParams(window.location.search).get('area') || '';
   let allMembers = [];
@@ -669,12 +668,10 @@
   };
 
   function goHome() {
-    // 홈에서 구역으로 들어온 경우엔 실제 뒤로가기 실행 (히스토리 깔끔하게 유지)
     if (history.state && history.state.view === 'area' && !history.state.direct) {
       history.back();
       return;
     }
-    // 구역 링크로 직접 들어온 경우엔 홈 상태를 새로 추가
     history.pushState({ view: 'home' }, '', window.location.pathname);
     selectedArea = '';
     document.getElementById('searchInput').value = '';
@@ -880,7 +877,6 @@
       document.getElementById('editStep').style.display = 'none';
     }
     document.getElementById('editModal').classList.add('open');
-    // 모달 열릴 때도 히스토리 추가 -> 모바일 뒤로가기로 모달만 닫힘
     history.pushState({ view: 'modal', area: selectedArea }, '', window.location.search);
   }
 
